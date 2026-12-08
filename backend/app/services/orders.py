@@ -71,7 +71,9 @@ def checkout(db: Session, customer: User, payload: CheckoutIn) -> Order:
             select(Product)
             .where(Product.id.in_(wanted.keys()))
             .options(joinedload(Product.vendor), joinedload(Product.inventory))
-            .with_for_update()  # row locks on Postgres so two buyers can't oversell; no-op on SQLite
+            # Row locks on Postgres so two buyers can't oversell (no-op on SQLite). `of=Product` limits the lock to
+            # the product rows: Postgres refuses FOR UPDATE on the nullable side of the joinedload's outer joins.
+            .with_for_update(of=Product)
         )
         .unique()
         .all()

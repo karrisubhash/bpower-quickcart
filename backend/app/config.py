@@ -44,7 +44,9 @@ class Settings:
             if o.strip()
         ]
         # --- price comparison pipeline ---
-        self.mock_platform_base_url: str = os.getenv("MOCK_PLATFORM_BASE_URL", "http://127.0.0.1:8000/mock")
+        self.mock_platform_base_url: str = os.getenv(
+            "MOCK_PLATFORM_BASE_URL", f"http://127.0.0.1:{os.getenv('PORT', '8000')}/mock"  # the API calling itself
+        )
         self.refresh_interval_minutes: int = int(os.getenv("REFRESH_INTERVAL_MINUTES", "0"))
         self.mock_price_jitter: bool = _bool("MOCK_PRICE_JITTER", False)
         self.collector_min_interval: float = float(os.getenv("COLLECTOR_MIN_INTERVAL", "0.05"))
