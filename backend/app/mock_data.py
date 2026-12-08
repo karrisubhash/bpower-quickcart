@@ -13,9 +13,9 @@ The first five rows are the sample data from the assignment brief:
 from dataclasses import dataclass, field
 
 PLATFORMS = [
-    {"slug": "blinkit", "name": "Blinkit", "color": "#e0a800"},
-    {"slug": "zepto", "name": "Zepto", "color": "#7b2cbf"},
-    {"slug": "instamart", "name": "Swiggy Instamart", "color": "#fc8019"},
+    {"slug": "blinkit", "name": "Blinkit", "color": "#e0a800", "delivery_minutes": 10},
+    {"slug": "zepto", "name": "Zepto", "color": "#7b2cbf", "delivery_minutes": 10},
+    {"slug": "instamart", "name": "Instamart", "color": "#fc8019", "delivery_minutes": 15},
 ]
 
 

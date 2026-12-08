@@ -211,6 +211,8 @@ class Platform(Base):
     slug: Mapped[str] = mapped_column(String(40), unique=True)
     name: Mapped[str] = mapped_column(String(80))
     color: Mapped[str] = mapped_column(String(9), default="#444444")
+    # typical delivery promise in minutes. In quick commerce the ETA is part of the real "price".
+    delivery_minutes: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class CatalogItem(Base):

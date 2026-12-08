@@ -235,6 +235,7 @@ class PlatformPriceOut(BaseModel):
     platform: str
     platform_slug: str
     color: str
+    delivery_minutes: int | None = None
     price: float
     mrp: float | None
     discount_pct: float | None

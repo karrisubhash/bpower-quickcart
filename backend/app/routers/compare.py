@@ -37,6 +37,7 @@ def build_item(item: CatalogItem, platforms: set[str] | None, in_stock_only: boo
             platform=p.platform.name,
             platform_slug=p.platform.slug,
             color=p.platform.color,
+            delivery_minutes=p.platform.delivery_minutes,
             price=float(p.price),
             mrp=float(p.mrp) if p.mrp else None,
             discount_pct=_discount_pct(p.price, p.mrp),
@@ -106,7 +107,7 @@ def search(
 
 @router.get("/platforms")
 def list_platforms(db: Session = Depends(get_db)):
-    return [{"slug": p.slug, "name": p.name, "color": p.color} for p in db.scalars(select(Platform).order_by(Platform.id))]
+    return [{"slug": p.slug, "name": p.name, "color": p.color, "delivery_minutes": p.delivery_minutes} for p in db.scalars(select(Platform).order_by(Platform.id))]
 
 
 @router.get("/status")

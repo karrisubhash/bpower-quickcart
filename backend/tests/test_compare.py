@@ -53,7 +53,7 @@ def test_response_has_everything_the_brief_asks_for(client):
     assert milk["image_url"] and milk["brand"] == "Amul"
     zepto = next(p for p in milk["prices"] if p["platform_slug"] == "zepto")
     assert zepto["mrp"] == 34 and zepto["discount_pct"] == 5.9  # (34-32)/34
-    assert zepto["in_stock"] is True
+    assert zepto["in_stock"] is True and zepto["delivery_minutes"] == 10
     assert zepto["last_updated"].endswith(("Z", "+00:00"))  # timezone-aware so browsers show local time correctly
     assert milk["max_savings"] == 2.0  # 34 vs 32
 
