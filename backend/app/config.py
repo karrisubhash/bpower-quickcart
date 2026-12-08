@@ -1,0 +1,53 @@
+"""Application settings, read from environment variables (and an optional .env file)."""
+import os
+from decimal import Decimal
+from pathlib import Path
+
+
+def _load_dotenv() -> None:
+    """Tiny .env loader so we don't need an extra dependency. Real env vars always win."""
+    for path in (Path(".env"), Path(__file__).resolve().parents[1] / ".env"):
+        if not path.is_file():
+            continue
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_dotenv()
+
+DEV_SECRET = "dev-only-secret-change-me-before-deploying"  # >= 32 bytes as HS256 expects
+
+
+def _bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+class Settings:
+    def __init__(self) -> None:
+        self.database_url: str = os.getenv("DATABASE_URL", "sqlite:///./quickcart.db")
+        self.secret_key: str = os.getenv("SECRET_KEY", DEV_SECRET)
+        self.access_token_minutes: int = int(os.getenv("ACCESS_TOKEN_MINUTES", "720"))
+        self.admin_email: str = os.getenv("ADMIN_EMAIL", "admin@quickcart.dev")
+        self.admin_password: str = os.getenv("ADMIN_PASSWORD", "Admin@123")
+        self.auto_seed: bool = _bool("AUTO_SEED", True)
+        self.default_commission_rate: Decimal = Decimal(os.getenv("DEFAULT_COMMISSION_RATE", "10"))
+        self.cors_origins: list[str] = [
+            o.strip()
+            for o in os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+            if o.strip()
+        ]
+        # --- price comparison pipeline ---
+        self.mock_platform_base_url: str = os.getenv("MOCK_PLATFORM_BASE_URL", "http://127.0.0.1:8000/mock")
+        self.refresh_interval_minutes: int = int(os.getenv("REFRESH_INTERVAL_MINUTES", "0"))
+        self.mock_price_jitter: bool = _bool("MOCK_PRICE_JITTER", False)
+        self.collector_min_interval: float = float(os.getenv("COLLECTOR_MIN_INTERVAL", "0.05"))
+
+
+settings = Settings()
