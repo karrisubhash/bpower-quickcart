@@ -1,0 +1,42 @@
+# One command to run everything:  docker compose up --build
+#   site + API (via nginx):  http://localhost:8080
+#   API docs (Swagger):      http://localhost:8000/docs
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: quickcart
+      POSTGRES_PASSWORD: quickcart
+      POSTGRES_DB: quickcart
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U quickcart"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg2://quickcart:quickcart@db:5432/quickcart
+      SECRET_KEY: ${SECRET_KEY:-change-me-to-a-long-random-string-for-compose}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@quickcart.dev}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@123}
+      CORS_ORIGINS: http://localhost:8080
+      MOCK_PRICE_JITTER: "true"
+      REFRESH_INTERVAL_MINUTES: "15"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
+volumes:
+  pgdata:
