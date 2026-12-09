@@ -1,7 +1,7 @@
 """Serve the built React app from the API process (single-container deploys such as Render).
 
 With STATIC_DIR set, the whole product is one URL: /api/* and /docs are the API, everything else is the
-single-page app. Unknown paths fall back to index.html so client-side routes (/compare, /vendor/...) survive
+single-page app. Unknown paths fall back to index.html so client-side routes (/shop, /vendor, ...) survive
 a refresh. docker-compose does the same job with nginx instead, so STATIC_DIR is unset there and in dev.
 """
 import os

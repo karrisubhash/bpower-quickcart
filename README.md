@@ -4,6 +4,10 @@ A quick-commerce **price-comparison site** (Blinkit / Zepto / Instamart) plus a 
 with customer, vendor and admin roles — one FastAPI backend, one React frontend.
 Built as the Phase 1 take-home for the *AI-Powered Full-Stack Developer / Product Builder* assessment.
 
+**Live demo:** <https://quickcart-hub.onrender.com> (Task 1, price comparison) · <https://quickcart-hub.onrender.com/shop> (Task 2, marketplace) ·
+API docs <https://quickcart-hub.onrender.com/docs>. Demo logins are in the table below (and click-to-fill on the login page).
+It runs on Render's free plan: after ~15 idle minutes the first request takes about a minute to wake the server.
+
 | Price comparison | Marketplace checkout → vendor fulfilment → admin payouts |
 |---|---|
 | ![compare](docs/screenshots/01-compare.png) | ![payouts](docs/screenshots/09-admin-payouts.png) |
