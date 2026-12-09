@@ -10,6 +10,23 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    # A real Postgres so the row-locking (no-oversell) tests run too; SQLite has no row locks.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: qc
+          POSTGRES_PASSWORD: qc
+          POSTGRES_DB: qc_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U qc"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      QUICKCART_PG_TEST_URL: postgresql+psycopg2://qc:qc@localhost:5432/qc_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -181,6 +181,22 @@ def test_settlement_only_after_delivery(client, customer, vendor1, admin):
     assert client.get("/api/admin/orders", headers=admin).json()[0]["payment"]["status"] == "paid"
 
 
+def test_cod_is_paid_when_a_cancel_completes_the_order(client, customer, vendor1, vendor2):
+    # Vendor 1 delivers the earbuds first, then vendor 2 cancels the bottle: nothing is left to deliver,
+    # so the cash collected for the earbuds settles the order.
+    order = _checkout(client, customer, [(product_id(client, "Earbuds"), 1), (product_id(client, "Water Bottle"), 1)]).json()
+    earbuds = client.get("/api/vendor/orders", headers=vendor1).json()[0]["id"]
+    bottle = client.get("/api/vendor/orders", headers=vendor2).json()[0]["id"]
+    for step in ("confirmed", "shipped", "delivered"):
+        client.patch(f"/api/vendor/order-items/{earbuds}/status", json={"status": step}, headers=vendor1)
+    assert client.get(f"/api/orders/{order['id']}", headers=customer).json()["payment"]["status"] == "pending"
+
+    client.patch(f"/api/vendor/order-items/{bottle}/status", json={"status": "cancelled"}, headers=vendor2)
+    after = client.get(f"/api/orders/{order['id']}", headers=customer).json()
+    assert after["status"] == "delivered"
+    assert after["payment"]["status"] == "paid" and after["payment"]["amount"] == 1999.0
+
+
 # ---------------------------------------------------------------- admin
 def test_admin_dashboard_and_category_management(client, admin, customer):
     _checkout(client, customer, [(product_id(client, "Charger"), 1)])

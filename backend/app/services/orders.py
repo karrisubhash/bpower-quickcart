@@ -66,14 +66,20 @@ def checkout(db: Session, customer: User, payload: CheckoutIn) -> Order:
     for line in payload.items:
         wanted[line.product_id] += line.quantity
 
+    # 1) Lock the stock rows this checkout will decrement (Postgres; a no-op on SQLite), in product-id order so two
+    #    carts holding the same products in opposite order can't deadlock. A checkout that has to wait gets the row
+    #    back as the other buyer committed it, so it sees the reduced quantity and can't oversell.
+    #    (Locking the *product* rows is not enough: checkout never updates them, so a waiting buyer would wake up
+    #    with the stock it read before the other buyer committed. A 10-buyer race test caught exactly that.)
+    db.scalars(
+        select(Inventory).where(Inventory.product_id.in_(wanted.keys())).order_by(Inventory.product_id).with_for_update()
+    ).all()
+    # 2) Load the products. The Inventory objects locked above are reused from the session, so stock is current.
     products = (
         db.scalars(
             select(Product)
             .where(Product.id.in_(wanted.keys()))
             .options(joinedload(Product.vendor), joinedload(Product.inventory))
-            # Row locks on Postgres so two buyers can't oversell (no-op on SQLite). `of=Product` limits the lock to
-            # the product rows: Postgres refuses FOR UPDATE on the nullable side of the joinedload's outer joins.
-            .with_for_update(of=Product)
         )
         .unique()
         .all()
@@ -167,10 +173,12 @@ def update_item_status(db: Session, vendor: Vendor, item_id: int, new_status: st
         _recalculate_commission(db, order, vendor)
         order.total_amount = money(sum((i.line_total for i in order.items if i.status != "cancelled"), Decimal(0)))
 
-    if new_status == "delivered":
-        live = [i for i in order.items if i.status != "cancelled"]
-        if order.payment and order.payment.method == "cod" and all(i.status == "delivered" for i in live):
-            order.payment.status = "paid"  # cash collected on the last delivery
+    # Cash on delivery counts as collected once every item still in the order is delivered. That moment can come
+    # from a cancel too: deliver item A, then cancel item B, and the order is complete.
+    live = [i for i in order.items if i.status != "cancelled"]
+    payment = order.payment
+    if payment and payment.method == "cod" and payment.status == "pending" and live and all(i.status == "delivered" for i in live):
+        payment.status = "paid"
 
     db.commit()
     db.refresh(item)
@@ -178,7 +186,8 @@ def update_item_status(db: Session, vendor: Vendor, item_id: int, new_status: st
 
 
 def _restock(db: Session, item: OrderItem) -> None:
-    inv = db.scalars(select(Inventory).where(Inventory.product_id == item.product_id)).first()
+    # Locked like checkout does, so a restock and a concurrent checkout can't overwrite each other's quantity.
+    inv = db.scalars(select(Inventory).where(Inventory.product_id == item.product_id).with_for_update()).first()
     if inv is not None:
         inv.quantity += item.quantity
 

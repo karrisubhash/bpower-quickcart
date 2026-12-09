@@ -54,7 +54,8 @@ The login page has click-to-fill buttons for these. **Change `SECRET_KEY` and th
 **Docker** (Postgres + API + nginx-served frontend): `docker compose up --build`, then open <http://localhost:8080>
 (API docs: <http://localhost:8000/docs>).
 
-**Tests:** `cd backend && python -m pytest -q` (69 tests, ~15 s, no network needed).
+**Tests:** `cd backend && python -m pytest -q` (70 tests, ~15 s, no network needed). Two more tests race concurrent checkouts on a real
+PostgreSQL; they run when `QUICKCART_PG_TEST_URL` points at a throwaway database (CI starts one; the local command is at the top of `tests/test_concurrency_pg.py`).
 
 ## Architecture
 
@@ -128,10 +129,12 @@ client-side, a per-location context (latitude/longitude / pincode — prices and
 * For every *(order, vendor)* pair there is one `Commission` row: `gross = Σ vendor's live line totals`,
   `fee = gross × rate / 100` (rate frozen on the row at order time), `payout = gross − fee`, all `Decimal` rounded half-up to paise.
   Example from the tests: ₹3,998 of TechNest items at 10 % → fee ₹399.80, payout ₹3,598.20; ₹1,347 of HomeHaven items at 12 % → ₹161.64 / ₹1,185.36.
-* **Stock** is checked and decremented in the same transaction as the order (row locks via `SELECT … FOR UPDATE` on PostgreSQL, so two buyers can't oversell); duplicate cart lines are merged before checking.
+* **Stock** is checked and decremented in the same transaction as the order. On PostgreSQL the `inventory` rows are locked first
+  (`SELECT … FOR UPDATE`, in product-id order so two carts can't deadlock), so a second buyer waits and then sees the reduced stock:
+  10 simultaneous buyers for the last 3 units → exactly 3 orders, 7 × "409 sold out" (`tests/test_concurrency_pg.py`). Duplicate cart lines are merged before checking.
 * **Cancelling** an item restocks it, refunds it (`payments.refunded_amount`) and recalculates that vendor's commission.
 * **Settlement** (admin → *Commission & payouts → Run settlement*) marks a commission `settled` only after all of that vendor's items in the order
-  are delivered/cancelled; running it twice is harmless. COD payments become `paid` on the last delivery. Payments use a demo gateway (no real charge).
+  are delivered/cancelled; running it twice is harmless. COD payments become `paid` once every remaining item is delivered (also when a cancellation is what completes the order). Payments use a demo gateway (no real charge).
 
 ## API overview
 
@@ -167,7 +170,9 @@ Secrets are never committed (`.env` is git-ignored).
 * **Managed hosting:** deploy `backend/` as a Docker/Python web service (Render, Railway, Fly.io) with `DATABASE_URL` pointing at Postgres/Supabase and a strong `SECRET_KEY`;
   deploy `frontend/` to Vercel/Netlify with `VITE_API_URL=https://<your-api>` and add that site's origin to the API's `CORS_ORIGINS`.
   Tables are created on start (`create_all`); a bigger system would switch to Alembic migrations.
-* CI (`.github/workflows/ci.yml`) runs the backend tests and the frontend build on every push.
+* CI (`.github/workflows/ci.yml`) runs the backend tests (with a PostgreSQL service for the concurrency tests) and the frontend build on every push.
+* The compose stack was run end to end locally: a scripted smoke test through nginx (compare + admin refresh, sign-up, role guards, multi-vendor checkout,
+  a 10-buyer stock race, vendor status flow, cancel/restock, settlement) passed 35/35 on PostgreSQL 16.
 
 ## How AI was used
 
@@ -176,11 +181,16 @@ the tests and this documentation, and was used to run the app and the browser fl
 Things the AI got wrong and that were caught while building (a few examples of the debugging loop):
 
 * A regex back-reference written through a normal Python string was silently turned into control characters in `mock_platforms.py`; it was found by dumping the line with `cat -A` and rewritten.
-* The checkout stock lock (`SELECT … FOR UPDATE`) would have been rejected by PostgreSQL because of the outer joins the query loads; found by compiling the statement for the PostgreSQL dialect and fixed with `FOR UPDATE OF products`. (SQLite, used by the test suite, ignores row locks, so tests alone could not catch it.)
+* The checkout stock lock (`SELECT … FOR UPDATE`) would have been rejected by PostgreSQL because of the outer joins the query loads; found by compiling the statement for the PostgreSQL dialect and "fixed" with `FOR UPDATE OF products`.
+  That fix ran, but **did not stop overselling**: a race test on real PostgreSQL (10 buyers, 3 in stock) produced 10 orders. Checkout never updates the
+  `products` rows, so a buyer who waited for the lock still saw the stock it had read before the other buyer committed. Fixed by locking the `inventory`
+  rows themselves (in id order), and the race is now a regression test that runs in CI. (SQLite, used by the main suite, has no row locks, so only a real Postgres could show this.)
+* A COD order where one item was delivered and the last open item was then cancelled showed "delivered" but kept its payment "pending" forever,
+  because only the *delivered* transition checked for completion. Found by the compose smoke test; now checked after every status change, with a test.
 * The first JWT secret was shorter than HS256 recommends; the test run surfaced `InsecureKeyLengthWarning`, so the default dev secret was lengthened.
 * The first visual pass of the comparison cards wrapped badly (platform names and badges); fixed after reviewing screenshots.
 
-AI-generated code was run, tested (69 backend tests + a scripted browser walk-through of every role) and reviewed before being kept.
+AI-generated code was run, tested (72 backend tests incl. 2 on real PostgreSQL, a docker-compose smoke run, and a scripted browser walk-through of every role) and reviewed before being kept.
 
 ## Known limitations / next steps
 
