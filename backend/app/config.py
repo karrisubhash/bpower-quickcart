@@ -29,9 +29,20 @@ def _bool(name: str, default: bool) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def normalize_database_url(url: str) -> str:
+    """Hosts like Render/Heroku hand out `postgres://` or `postgresql://` URLs without a driver. Newer SQLAlchemy
+    reads a driver-less postgresql:// as psycopg 3, but this project ships psycopg2, so name the driver explicitly."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg2://" + url[len(prefix):]
+    return url
+
+
 class Settings:
     def __init__(self) -> None:
-        self.database_url: str = os.getenv("DATABASE_URL", "sqlite:///./quickcart.db")
+        self.database_url: str = normalize_database_url(os.getenv("DATABASE_URL", "sqlite:///./quickcart.db"))
+        # Folder with the built React app; set only in the single-container image (see Dockerfile, app/spa.py).
+        self.static_dir: str = os.getenv("STATIC_DIR", "")
         self.secret_key: str = os.getenv("SECRET_KEY", DEV_SECRET)
         self.access_token_minutes: int = int(os.getenv("ACCESS_TOKEN_MINUTES", "720"))
         self.admin_email: str = os.getenv("ADMIN_EMAIL", "admin@quickcart.dev")

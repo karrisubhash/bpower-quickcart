@@ -12,6 +12,7 @@ from .database import Base, SessionLocal, engine
 from .routers import admin, auth, compare, mock_platforms, orders, shop, vendor
 from .seed import seed_all
 from .services.collector import start_scheduler
+from .spa import mount_spa
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("quickcart")
@@ -68,3 +69,8 @@ def placeholder_svg(emoji: str = Query("📦", max_length=8), hue: int = Query(2
         f'<text x="100" y="132" font-size="96" text-anchor="middle">{html.escape(emoji)}</text></svg>'
     )
     return Response(svg, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+
+
+# Last, so it can never shadow an API route: in the single-container image the API also serves the React build.
+if settings.static_dir and mount_spa(app, settings.static_dir):
+    log.info("serving the web app from %s", settings.static_dir)
